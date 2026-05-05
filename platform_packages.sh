@@ -28,11 +28,6 @@ _detect_platform() {
     CPU=$(node -e 'const os = require("os"); console.log(os.arch());')
 }
 
-_check_swig() {
-    echo "checking swig version"
-    node "$TEMPLATE_DIR/check-swig.js"
-}
-
 _detect_version() {
     echo "detecting package version"
     VERSION="$(jq -r '.version' package.json)"
@@ -152,12 +147,21 @@ _build_cross_image_darwin() {
     popd
 }
 
+_ensure_napi_cli() {
+    local napi_bin
+    napi_bin="$(pwd)/node_modules/.bin/napi"
+    [ -x "$napi_bin" ] || _die "@napi-rs/cli not found — run 'npm install' in the repo root first"
+}
+
+_ensure_cross() {
+    command -v cross >/dev/null 2>&1 || _die "cross not found in PATH — install with 'cargo install cross' (also requires Docker)"
+}
+
 _build_package() {
     local os="$1"
     local cpu="$2"
 
-    local filename ext platform platform_dir target
-    filename="librgblibcffi"
+    local platform platform_dir target
     platform="$os-$cpu"
     platform_dir="$PLATFORM_DIR/$platform"
     target=${TARGETS[$platform]}
@@ -169,22 +173,24 @@ _build_package() {
     echo "================================================"
     echo
 
+    # napi names the .node file as rgb-lib-napi.{napi_triple}.node
+    # the napi triple is derived from the cargo target triple
+    local napi_triple
     case $os in
         linux)
-            ext="so"
             _build_cross_image "$target" "$os"
+            napi_triple="$os-$cpu-gnu"
             ;;
         darwin)
-            ext="dylib"
             _build_cross_image_darwin "$target"
+            napi_triple="$os-$cpu"
             ;;
         win32)
-            filename="rgblibcffi"
-            ext="dll"
             _build_cross_image "$target" "$os"
+            napi_triple="$os-$cpu-gnu"
             ;;
         *)
-            _die "unsupprted OS: $os"
+            _die "unsupported OS: $os"
             ;;
     esac
 
@@ -201,13 +207,11 @@ _build_package() {
         rsync -av $TEMPLATE_DIR/ "$platform_dir/"
     fi
 
-    # configure cross
-    cp Cross.toml "$platform_dir/rgb-lib/bindings/c-ffi/"
+    # configure cross (Cross.toml must live next to the Cargo.toml being built)
+    cp Cross.toml "$platform_dir/rgb-lib/bindings/napi/"
 
-    # set platform-specific bits in binding.gyp
-    sed -i \
-        -e "s/%TARGET%/$target/" \
-        "$platform_dir/binding.gyp"
+    # include the repository LICENSE in each per-platform package
+    cp LICENSE "$platform_dir/"
 
     # set platform-specific bits and version in package.json
     _detect_version
@@ -215,9 +219,6 @@ _build_package() {
         -e "s/%PLATFORM%/$platform/" \
         -e "s/%OS%/$os/" \
         -e "s/%CPU%/$cpu/" \
-        -e "s/%FILENAME%/$filename/" \
-        -e "s/%EXTENSION%/$ext/" \
-        -e "s/%TARGET%/$target/" \
         -e "s/%VERSION%/$VERSION/" \
         "$platform_dir/package.json"
 
@@ -227,18 +228,33 @@ _build_package() {
         -e "s/%CPU%/$cpu/" \
         "$platform_dir/README.md"
 
-    # build
-    pushd "$platform_dir"
-    npm run build
-    case $os in
-        win32)
-            pushd "rgb-lib/bindings/c-ffi/target/$target/release"
-            gendef rgblibcffi.dll
-            /usr/x86_64-w64-mingw32/bin/dlltool -d rgblibcffi.def -l rgblibcffi.lib
-            popd
-            ;;
-    esac
-    popd
+    # set the binary name in the index.js loader (napi CLI's default loader
+    # does the same thing with extra ceremony we don't need since each
+    # per-platform package only ships its own .node)
+    sed -i \
+        -e "s/%NAPI_TRIPLE%/$napi_triple/" \
+        "$platform_dir/index.js"
+
+    # build the napi crate via cross
+    # napi CLI names the binary: rgb-lib-napi.{napi_triple}.node
+    # and emits an auto-generated index.d.ts alongside it (from the
+    # #[napi] annotations and /// doc comments in src/lib.rs), prepended with
+    # the hand-written types in the dtsHeaderFile set in package.json.
+    # Paths are relative to --cwd, the platform package directory.
+    "$(pwd)/node_modules/.bin/napi" build \
+        --cwd "$platform_dir" \
+        --use-cross \
+        --release \
+        --manifest-path rgb-lib/bindings/napi/Cargo.toml \
+        --package-json-path package.json \
+        --target "$target" \
+        --platform \
+        --no-js \
+        -o .
+
+    # the type definitions are the same for all platforms, ship them with the
+    # main package too
+    cp "$platform_dir/index.d.ts" index.d.ts
 }
 
 _publish_package() {
@@ -265,7 +281,8 @@ _publish_package() {
 
 # package builds
 _build() {
-    _check_swig
+    _ensure_napi_cli
+    _ensure_cross
     case "$1" in
         "")
             _detect_platform
@@ -297,6 +314,8 @@ _install() {
     npm pack
     popd
     npm install --no-save "$platform_dir/rgb-tools-rgb-lib-$OS-$CPU-$VERSION.tgz"
+    # list the exports of the installed addon in the main package's index.js
+    node update-index-exports.js
 }
 
 # package publishing

@@ -1,3 +1,12 @@
+# napi-rs type generation: the CLI sets these for napi-derive, which writes the
+# TypeScript definitions to NAPI_TYPE_DEF_TMP_FOLDER while compiling (inside
+# the cross container), and NAPI_FORCE_BUILD_<CRATE> forces the recompilation
+[build.env]
+passthrough = [
+    "NAPI_TYPE_DEF_TMP_FOLDER",
+    "NAPI_FORCE_BUILD_RGB_LIB_NAPI",
+]
+
 # the linux images are based on ubuntu 20.04, to support its glibc (2.31), but
 # its gcc 9 has a memcmp bug (https://gcc.gnu.org/bugzilla/show_bug.cgi?id=95189)
 # which makes aws-lc-sys fail, so make gcc 10 the default compiler

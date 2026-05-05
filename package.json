@@ -3,16 +3,20 @@
   "version": "0.3.0-beta.8",
   "description": "Node.js bindings for rgb-lib",
   "main": "index.js",
+  "types": "index.d.ts",
   "files": [
-    "index.js"
+    "index.js",
+    "index.d.ts"
   ],
   "scripts": {
     "test": "echo \"No tests available\" && exit 1",
-    "format": "prettier --tab-width 4 --write \"*.{js,jsx}\" \"template/*.{js,jsx}\"",
-    "format:check": "prettier --tab-width 4 --check \"*.{js,jsx}\" \"template/*.{js,jsx}\"",
+    "format": "prettier --tab-width 4 --write \"*.{js,jsx}\" \"template/*.js\" \"example/*.ts\"",
+    "format:check": "prettier --tab-width 4 --check \"*.{js,jsx}\" \"template/*.js\" \"example/*.ts\"",
+    "check-example": "tsc -p example",
     "postversion": "node update-opt-dep-version.js",
     "regtest_start": "./rgb-lib/tests/regtest.sh prepare_bindings_examples_environment",
-    "regtest_stop": "./rgb-lib/tests/regtest.sh stop_services"
+    "regtest_stop": "./rgb-lib/tests/regtest.sh stop_services",
+    "prepublishOnly": "node -e \"require('fs').existsSync('index.d.ts') || (console.error('index.d.ts is missing, build a platform package first'), process.exit(1))\""
   },
   "repository": {
     "type": "git",
@@ -25,14 +29,17 @@
   "author": "Zoe Faltibà <zoefaltiba@gmail.com>",
   "license": "MIT",
   "engines": {
-    "node": ">=22 <24"
+    "node": ">=20.3.0"
   },
   "bugs": {
     "url": "https://github.com/RGB-Tools/rgb-lib-nodejs/issues"
   },
   "homepage": "https://github.com/RGB-Tools/rgb-lib-nodejs#readme",
   "devDependencies": {
-    "prettier": "^3.3.3"
+    "@napi-rs/cli": "^3",
+    "@types/node": "^24",
+    "prettier": "^3.3.3",
+    "typescript": "^7.0.2"
   },
   "optionalDependencies": {
     "@rgb-tools/rgb-lib-linux-x64": "0.3.0-beta.8",

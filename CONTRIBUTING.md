@@ -12,9 +12,8 @@ Always make sure the submodule is up-to-date:
 git submodule update --init --recursive
 ```
 
-The procedure will build the [rgb-lib C++ bindings] using [cross] (submodule,
-with some changes), which will be used to generate the native Node.js addon
-upon installation on the target system.
+The procedure will build the [napi-rs] binding crate located at
+`rgb-lib/bindings/napi/` using [cross] (submodule, with some patches).
 
 The following platforms are supported:
 
@@ -24,18 +23,14 @@ The following platforms are supported:
 - darwin-arm64
 - win32-x64
 
-Each platform needs a different setup (native library name, node-gyp
-configuration, etc.) which is taken care of via the `platform_packakes.sh` bash
-script. Platform-specific packages are built inside the `platforms` directory,
-where each one uses a directory named `<OS>-<arch>` (e.g.
-`platforms/linux-x64`).
+Each platform is built inside the `platforms` directory, where each one uses a
+directory named `<OS>-<arch>` (e.g. `platforms/linux-x64`).
 
-The build process will generate the following files (paths relative to the
-native package):
+The build process produces:
 
-- the native library in `rgb-lib/bindings/c-ffi/target/<target-triple>/release/`
-- `rgblib.hpp` in `rgb-lib/bindings/c-ffi/`
-- `swig_wrap.cxx` in the root directory
+- `rgb-lib-napi.<platform>.node` — the native Node.js addon (e.g. `rgb-lib-napi.linux-x64-gnu.node`)
+- `index.js` — the module entry point (platform-specific path already baked in)
+- `index.d.ts` — TypeScript declarations
 
 ### Requirements
 
@@ -44,14 +39,15 @@ General:
 - [Docker]
 - [cargo]
 - [cross] (`cargo install cross`)
-- [Swig] 4.3+
-
-Windows only:
-
-- dlltool (binutils-mingw-w64-x86-64)
-- gendef (mingw-w64-tools)
+- [Node.js] and npm (for `@napi-rs/cli`)
 
 ### Procedure
+
+Install Node.js devDependencies (includes `@napi-rs/cli`, needed by the build):
+
+```sh
+npm install
+```
 
 To build the package for the current host platform, from the project root run:
 
@@ -75,29 +71,55 @@ project root run:
 
 ## Install
 
-To install the native package for the current host platform, from the project
-root run:
+Run these steps **in order** from the project root.
 
-```sh
-./platform_packages.sh install
-```
-
-To install the main package, from the project root run:
+Install Node.js devDependencies (includes `@napi-rs/cli`, needed by the build):
 
 ```sh
 npm install
 ```
 
-## Run the example
-
-To try the bindings, first build the native package for the current host
-platform and install it, then from the project root run:
+Build the native package for the current host platform:
 
 ```sh
-mkdir data
+./platform_packages.sh build
+```
+
+Install the locally built package (`./platform_packages.sh install` must come
+**after** `npm install`, otherwise `npm install` would overwrite it with the
+published registry version):
+
+```sh
+./platform_packages.sh install
+```
+
+The install also lists the addon exports in the main package's `index.js`
+(via `node update-index-exports.js`), so that ES modules can import them by
+name: Node.js only exposes to ES modules the CommonJS exports it detects by
+reading the source. Commit the updated `index.js` when the exports change.
+
+## Run the example
+
+To try the bindings, first complete the Install steps above, then from the
+project root run:
+
+```sh
 npm run regtest_start   # to start regtest services
-node example.js
+node example/example.ts
 npm run regtest_stop    # to stop regtest services
+```
+
+The example lives in the `example` directory and stores its wallet data in
+`example/data`. It is written in TypeScript and requires Node.js 24 or later,
+which runs it directly, `await using` declarations included (on older versions
+use e.g. `npx tsx example/example.ts`).
+
+To type-check the example against the generated type definitions (which
+requires having built a platform-specific package, see [Build](#build)), from
+the project root run:
+
+```sh
+npm run check-example
 ```
 
 ## Format
@@ -123,9 +145,12 @@ and on pull requests:
   (`node update-opt-dep-version.js --check`) and shellcheck
 - `build.yml`: builds the native packages for all supported platforms (on
   linux, with cross), then installs each one on a runner of its platform and
-  checks the addon loads (smoke test). On linux-x64, `example.js` is run
-  against the regtest services instead. The linux packages are also smoke
-  tested in an Ubuntu 20.04 container, to check compatibility with it
+  checks the addon loads, both with `require` and from an ES module, where
+  every export must be importable by name, and that an async call rejects with
+  the rgb-lib error code (smoke tests). On linux-x64, the example is
+  type-checked and run against the regtest services instead. The linux
+  packages are also smoke tested in an Ubuntu 20.04 container, to check
+  compatibility with it
 
 The cross Docker image layers are cached in the GitHub Actions cache (written
 by pushes to `master` only), via the `CROSS_IMAGE_BUILD_OPTS` variable, which
@@ -175,7 +200,9 @@ project root run:
 ```
 
 To publish the main package to the npm registry, from the root of the project,
-run:
+run (the build of any platform-specific package also copies the type
+definitions it generates, which are the same for all platforms, to the project
+root, where the main package ships them from):
 
 ```sh
 npm publish --access public
@@ -192,7 +219,7 @@ The platform-specific publish script does this automatically for prerelease
 versions.
 
 [Docker]: https://docs.docker.com/engine/install/
-[Swig]: https://github.com/swig/swig
+[napi-rs]: https://napi.rs
 [cargo]: https://github.com/rust-lang/cargo
 [cross]: https://github.com/cross-rs/cross
-[rgb-lib C++ bindings]: https://github.com/RGB-Tools/rgb-lib/tree/master/bindings/c-ffi
+[Node.js]: https://nodejs.org

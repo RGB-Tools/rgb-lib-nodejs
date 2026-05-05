@@ -1,8 +1,8 @@
 /*.tgz
 /build/
-/data/
+/index.d.ts
+/example/data/
 /docker-data/
 /node_modules/
 /package-lock.json
 /platforms/
-/swig_wrap.cxx
