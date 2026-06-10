@@ -18,6 +18,11 @@ correct platform-specific package for the platform where it's being installed.
 ## Requirements
 
 - Node.js 20.3 or later
+- one of the supported platforms:
+  - Linux (x64 or arm64) with glibc (musl-based distributions, such as Alpine,
+    are not supported)
+  - macOS 13 or later (x64 or arm64)
+  - Windows (x64)
 
 ## Installation
 
@@ -73,7 +78,10 @@ await wallet.close();
 - **Numbers**: all integers (amounts, fee rates, timestamps, indexes, etc.)
   are still `BigInt` values (e.g. `1000n`), including those inside enums
   carrying data (e.g. `{ Fungible: 100n }`). Passing a `number` instead throws
-  an `InvalidArg` error.
+  an `InvalidArg` error. As before, the fee estimation (`getFeeEstimation`) is
+  a floating-point `number`.
+- **Byte arrays**: the embedded media data and the proofs of reserves are
+  `Uint8Array` values, instead of arrays of numbers.
 - **Enums**: simple enums are strings (e.g. `"Regtest"`), enums carrying data
   are objects (e.g. `{ Fungible: 100n }`).
 - **Objects**: data objects are plain JavaScript objects, there are no wrapper

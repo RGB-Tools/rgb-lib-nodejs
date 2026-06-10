@@ -16,7 +16,7 @@
     "postversion": "node update-opt-dep-version.js",
     "regtest_start": "./rgb-lib/tests/regtest.sh prepare_bindings_examples_environment",
     "regtest_stop": "./rgb-lib/tests/regtest.sh stop_services",
-    "prepublishOnly": "node -e \"require('fs').existsSync('index.d.ts') || (console.error('index.d.ts is missing, build a platform package first'), process.exit(1))\""
+    "prepublishOnly": "node check-index-dts.js"
   },
   "repository": {
     "type": "git",

@@ -6,17 +6,15 @@ const supportedArches = ["x64", "arm64"];
 const platform = os.platform();
 const arch = os.arch();
 
+// throw, so that the caller of require can handle it
 if (!supportedPlatforms.includes(platform)) {
-    console.error(`Unsupported platform: ${platform}`);
-    process.exit(1);
+    throw new Error(`rgb-lib: unsupported platform: ${platform}`);
 }
 if (!supportedArches.includes(arch)) {
-    console.error(`Unsupported arch: ${arch}`);
-    process.exit(1);
+    throw new Error(`rgb-lib: unsupported arch: ${arch}`);
 }
 if (platform === "win32" && arch === "arm64") {
-    console.error(`Unsupported platform-arch: ${platform}-${arch}`);
-    process.exit(1);
+    throw new Error(`rgb-lib: unsupported platform-arch: ${platform}-${arch}`);
 }
 
 const binding = require(`@rgb-tools/rgb-lib-${platform}-${arch}`);

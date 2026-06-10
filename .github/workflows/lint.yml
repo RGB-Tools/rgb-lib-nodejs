@@ -37,4 +37,5 @@ jobs:
         run: node update-opt-dep-version.js --check
 
       - name: Shellcheck
-        run: shellcheck platform_packages.sh
+        # -x to follow build-tools.env, which the script sources
+        run: shellcheck -x platform_packages.sh

@@ -13,7 +13,8 @@ git submodule update --init --recursive
 ```
 
 The procedure will build the [napi-rs] binding crate located at
-`rgb-lib/bindings/napi/` using [cross] (submodule, with some patches).
+`rgb-lib/bindings/napi/` using [cargo-zigbuild] (Linux/macOS) or
+[cargo-xwin] (Windows) for cross-compilation.
 
 The following platforms are supported:
 
@@ -32,22 +33,103 @@ The build process produces:
 - `index.js` — the module entry point (platform-specific path already baked in)
 - `index.d.ts` — TypeScript declarations
 
-### Requirements
+### Docker
 
-General:
+#### Requirements
 
-- [Docker]
-- [cargo]
-- [cross] (`cargo install cross`)
-- [Node.js] and npm (for `@napi-rs/cli`)
+- [docker]
+- [docker-compose]
 
-### Procedure
+#### Procedure
 
-Install Node.js devDependencies (includes `@napi-rs/cli`, needed by the build):
+To build the docker image required to build the bindings, run:
+
+```sh
+docker compose build
+```
+
+Before the first build, create the `node_modules` directory on the host, if
+missing, so that it's owned by the host user (otherwise Docker creates it as
+root, to mount the `node_modules` volume on it, and a later local
+`npm install` fails):
+
+```sh
+mkdir -p node_modules
+```
+
+To build packages for all supported platforms, run:
+
+```sh
+docker compose run --rm builder
+```
+
+The output is stored in the `platforms/` directory on the host.
+
+The container runs as an unprivileged user with UID 1000 to match the host
+user's ownership, so that produced files are accessible. If the host user has
+an uid other than 1000, local changes are required to match that.
+
+A named Docker volume `rgb-lib-nodejs_node_modules` is used for `node_modules`
+to prevent `npm install` output from conflating with the host's workspace.
+Others cache the cargo registry and git dependencies, and the downloads of
+the cross-compilation tools (in `~/.cache`).
+
+To build packages for a specific platform (e.g. linux-arm64), run:
+
+```sh
+docker compose run --rm builder build linux arm64
+```
+
+To cleanup cached data, run:
+
+```sh
+docker volume rm rgb-lib-nodejs_node_modules
+docker volume rm rgb-lib-nodejs_cargo_registry
+docker volume rm rgb-lib-nodejs_cargo_git
+docker volume rm rgb-lib-nodejs_user_cache
+```
+
+### Local
+
+#### Requirements
+
+- [rustup], with the [rust target] of each platform to build
+- [node.js] and npm
+- jq
+- rsync, only to rebuild keeping the platform directory (`KEEP=1`)
+
+For linux and macOS:
+
+- [cargo-zigbuild]
+- [zig]
+
+For macOS, to download the macOS SDK:
+
+- curl
+- xz
+- sha256sum
+
+For windows:
+
+- [cargo-xwin]
+- clang
+- llvm
+- [nasm]
+
+The build only checks the tools needed by the platform it builds. The versions
+used by CI and the Docker builder are in [build-tools.env](build-tools.env).
+
+#### Procedure
+
+Install Node.js devDependencies (includes `@napi-rs/cli`, needed by the build).
 
 ```sh
 npm install
 ```
+
+Note: the macOS SDK is automatically downloaded to `.cache/macos-sdk/` (inside
+the project root) on the first darwin build, and checked against its checksum
+in [build-tools.env](build-tools.env).
 
 To build the package for the current host platform, from the project root run:
 
@@ -142,25 +224,33 @@ GitHub Actions workflows (in `.github/workflows`) run on pushes to `master`
 and on pull requests:
 
 - `lint.yml`: formatting check, `optionalDependencies` version check
-  (`node update-opt-dep-version.js --check`) and shellcheck
+  (`node update-opt-dep-version.js --check`) and shellcheck (`-x`, to follow
+  `build-tools.env`)
 - `build.yml`: builds the native packages for all supported platforms (on
-  linux, with cross), then installs each one on a runner of its platform and
-  checks the addon loads, both with `require` and from an ES module, where
-  every export must be importable by name, and that an async call rejects with
-  the rgb-lib error code (smoke tests). On linux-x64, the example is
-  type-checked and run against the regtest services instead. The linux
-  packages are also smoke tested in an Ubuntu 20.04 container, to check
-  compatibility with it
+  linux, cross-compiling as the local procedure does), then installs each one
+  on a runner of its platform and checks the addon loads, both with `require`
+  and from an ES module, where every export must be importable by name, and
+  that an async call rejects with the rgb-lib error code (smoke tests). On
+  linux-x64, the example is type-checked and run against the regtest services
+  instead. The linux packages are also smoke tested in an Ubuntu 20.04
+  container, to check compatibility with it
 
-The cross Docker image layers are cached in the GitHub Actions cache (written
-by pushes to `master` only), via the `CROSS_IMAGE_BUILD_OPTS` variable, which
-`platform_packages.sh` passes as extra `docker buildx build` options when
-building the cross images.
+The build job installs the cross-compilation tools needed by the platform it
+builds on the runner (it does not use the Docker builder, which runs as UID
+1000), at the versions in [build-tools.env](build-tools.env), shared with the
+[Dockerfile](Dockerfile), verifying the checksums of the downloads. The
+win32 build also checks the addon doesn't import the Visual C++ runtime, which
+it links statically, as the windows runners have the Redistributable
+installed.
 
-To access the cache, the build job exposes the GitHub Actions runtime token to
-the build steps. To avoid cache poisoning, the cache must only be written by
-trusted code: pull requests only read it and the workflow must never be
-triggered by `pull_request_target`.
+The cargo registry and git dependencies, the macOS SDK and the windows CRT and
+SDK headers are cached in the GitHub Actions cache (written by pushes to
+`master` only). The crate's target directory is not, as each run builds it in
+a fresh per-platform copy of the project.
+
+To avoid cache poisoning, the cache must only be written by trusted code: pull
+requests only read it and the workflow must never be triggered by
+`pull_request_target`.
 
 ## Version update
 
@@ -202,7 +292,9 @@ project root run:
 To publish the main package to the npm registry, from the root of the project,
 run (the build of any platform-specific package also copies the type
 definitions it generates, which are the same for all platforms, to the project
-root, where the main package ships them from):
+root, where the main package ships them from; before publishing,
+`check-index-dts.js` checks they match the ones of the platform packages built,
+and that those are of the version being published):
 
 ```sh
 npm publish --access public
@@ -218,8 +310,13 @@ npm publish --access public --tag latest
 The platform-specific publish script does this automatically for prerelease
 versions.
 
-[Docker]: https://docs.docker.com/engine/install/
 [napi-rs]: https://napi.rs
-[cargo]: https://github.com/rust-lang/cargo
-[cross]: https://github.com/cross-rs/cross
-[Node.js]: https://nodejs.org
+[cargo-zigbuild]: https://github.com/rust-cross/cargo-zigbuild
+[cargo-xwin]: https://github.com/messense/cargo-xwin
+[docker]: https://docs.docker.com/engine/install/
+[docker-compose]: https://docs.docker.com/compose/install/
+[nasm]: https://nasm.us
+[zig]: https://ziglang.org
+[node.js]: https://nodejs.org
+[rust target]: https://rust-lang.github.io/rustup/cross-compilation.html
+[rustup]: https://rustup.rs

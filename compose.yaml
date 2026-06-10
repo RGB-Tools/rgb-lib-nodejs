@@ -1,0 +1,23 @@
+services:
+  builder:
+    build: .
+    image: rgb-lib-nodejs-builder
+    # node_modules must exist on the host before the first run (see
+    # CONTRIBUTING.md), otherwise Docker creates it as root to mount the
+    # node_modules volume on it
+    volumes:
+      - .:/home/user/rgb-lib-nodejs
+      - node_modules:/home/user/rgb-lib-nodejs/node_modules
+      # only the downloads, so that the tools installed in the image (in
+      # /usr/local/cargo/bin) are updated when it's rebuilt
+      - cargo_registry:/usr/local/cargo/registry
+      - cargo_git:/usr/local/cargo/git
+      - user_cache:/home/user/.cache
+    environment:
+      - DOCKER_BUILD=1
+
+volumes:
+  node_modules:
+  cargo_registry:
+  cargo_git:
+  user_cache:
