@@ -25,7 +25,7 @@
     "postpack": "rm rgb-lib/.npmignore",
     "build": "npm run rust-build && npm run swig-build",
     "rust-build": "cross build -r -F camel_case --manifest-path ./rgb-lib/bindings/c-ffi/Cargo.toml --target %TARGET%",
-    "swig-build": "swig -javascript -node -c++ swig.i"
+    "swig-build": "node check-swig.js && swig -javascript -node -c++ swig.i"
   },
   "author": "Zoe Faltibà <zoefaltiba@gmail.com>",
   "license": "MIT",

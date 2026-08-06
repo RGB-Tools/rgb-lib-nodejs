@@ -44,7 +44,7 @@ General:
 - [Docker]
 - [cargo]
 - [cross] (`cargo install cross`)
-- [Swig]
+- [Swig] 4.3+
 
 Windows only:
 

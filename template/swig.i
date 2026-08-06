@@ -30,28 +30,4 @@
     }
 %}
 
-
-%typemap(in) optional_string (const char*) {
-    if ($input == v8::Null(v8::Isolate::GetCurrent())) {
-        $1 = nullptr;
-    } else {
-        int res = SWIG_AsCharPtrAndSize($input, (char**)&$1, NULL, NULL);
-        if (!SWIG_IsOK(res)) {
-            SWIG_exception_fail(SWIG_ArgError(res), "in method '" "$symname" "', argument '" "$argnum""' of type '" "$type""'");
-        }
-    }
-}
-
-%apply optional_string {
-    const char* asset_id_opt,
-    const char* batch_transfer_idx_opt,
-    const char* details_opt,
-    const char* expiration_timestamp_opt,
-    const char* file_path_opt,
-    const char* media_file_path_opt,
-    const char* num_opt,
-    const char* size_opt,
-    const char* reject_list_url_opt
-};
-
 %include "./rgb-lib/bindings/c-ffi/rgblib.hpp"

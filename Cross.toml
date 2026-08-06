@@ -30,3 +30,10 @@ image = "ghcr.io/cross-rs/x86_64-pc-windows-gnu:local"
 pre-build = [
     "apt-get update && apt-get --assume-yes install nasm"
 ]
+
+# the bundled SQLite (3.54+) calls GetTickCount64 unconditionally, but the
+# image's old mingw-w64 headers only declare it when targeting Windows Vista or
+# later, while they default to XP. Target Windows 10, the Rust minimum, scoping
+# it to SQLite as it would change the Windows APIs the other C crates use
+[target.x86_64-pc-windows-gnu.env]
+passthrough = ["LIBSQLITE3_FLAGS=-D_WIN32_WINNT=0x0A00"]

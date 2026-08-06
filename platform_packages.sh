@@ -28,6 +28,11 @@ _detect_platform() {
     CPU=$(node -e 'const os = require("os"); console.log(os.arch());')
 }
 
+_check_swig() {
+    echo "checking swig version"
+    node "$TEMPLATE_DIR/check-swig.js"
+}
+
 _detect_version() {
     echo "detecting package version"
     VERSION="$(jq -r '.version' package.json)"
@@ -260,6 +265,7 @@ _publish_package() {
 
 # package builds
 _build() {
+    _check_swig
     case "$1" in
         "")
             _detect_platform
